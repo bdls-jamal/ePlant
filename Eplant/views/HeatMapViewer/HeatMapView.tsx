@@ -10,14 +10,13 @@ import {
   useSetActiveGeneId,
   useSetActiveViewId,
 } from '@eplant/state'
+import { flattenObject,getZodDefaults } from '@eplant/state/stateUtils'
 import { useURLState } from '@eplant/state/URLStateProvider'
 import { ViewContext } from '@eplant/UI/Layout/ViewContainer/types'
 import { ViewDataError } from '@eplant/View'
 import { Box, CircularProgress, Typography } from '@mui/material'
 import { useTheme } from '@mui/material/styles'
 import { QueryClient, useQuery, useQueryClient } from '@tanstack/react-query'
-import { getZodDefaults, flattenObject } from '@eplant/state/stateUtils'
-import { EFPViewerStateSchema } from '../eFP/Viewer/types'
 
 import { cellEFPLoader } from '../CellEFP/CellEFP'
 import CellEFPIcon from '../CellEFP/icon'
@@ -25,6 +24,7 @@ import { globalEFPDataAtom } from '../eFP/eFPAtoms'
 import { getColor } from '../eFP/svg'
 import { EFPGroup, EFPTissue } from '../eFP/types'
 import { EFPViewerLoader } from '../eFP/Viewer/EFPViewer'
+import { EFPViewerStateSchema } from '../eFP/Viewer/types'
 import { experimentEFPs, experimentEFPViews } from '../ExperimentEFP/efps'
 import ExperimentEFPIcon from '../ExperimentEFP/icon'
 import { plantEFPs, plantEFPViews } from '../PlantEFP/efps'
@@ -38,8 +38,7 @@ import {
 } from './types'
 
 // ---------------------------------------------------------------------------
-// Layout constants — defined at module level so they are stable references
-// and never recreated on each render.
+// Layout constants
 // ---------------------------------------------------------------------------
 const ICON_HEIGHT = 24 /** Height of category icons in pixels */
 const ICON_SPACING = 20 /** Space above icons from top of SVG */
@@ -143,8 +142,7 @@ function calculateActualWidth(group: GroupKey, cellWidth: number): number {
 }
 
 // ---------------------------------------------------------------------------
-// Icon overlay component — rendered in JSX and positioned over the SVG via
-// CSS. This completely avoids the createRoot-inside-D3-effect anti-pattern.
+// Icon overlay component
 // ---------------------------------------------------------------------------
 interface IconOverlayProps {
   groupPositions: { group: GroupKey; width: number; position: number }[]
@@ -392,9 +390,6 @@ export const HeatMapViewObject = () => {
       setActiveViewId(viewId)
 
       if (activeViewId) {
-        // Build a COMPLETE param set (defaults + activeView override) so
-        // safeParse doesn't fail on the required `transform` field and
-        // discard everything, including activeView.
         const fullState = {
           ...getZodDefaults(EFPViewerStateSchema),
           activeView: activeViewId,
@@ -447,6 +442,18 @@ export const HeatMapViewObject = () => {
     const mainGroup = svg
       .append('g')
       .attr('transform', `translate(${LEFT_MARGIN}, ${TOP_MARGIN})`)
+
+    /** Reusable column highlight — repositioned on hover instead of creating/destroying elements every time */
+    const columnHighlight = mainGroup
+      .append('rect')
+      .attr('class', 'column-highlight')
+      .attr('fill', theme.palette.mode === 'dark'
+        ? 'rgba(255,255,255,0.12)'
+        : 'rgba(0,0,0,0.06)')
+      .attr('stroke', theme.palette.text.primary)
+      .attr('stroke-width', 1)
+      .attr('pointer-events', 'none') // so it never blocks mouse events on cells
+      .attr('opacity', 0)
 
     /**
      * Render connecting bracket lines for each data group.
@@ -502,6 +509,11 @@ export const HeatMapViewObject = () => {
           .attr('stroke-width', 1)
       })
     })
+
+    const totalDataHeight =
+      loadedGenes.length > 0
+        ? (loadedGenes.length - 1) * (ROW_HEIGHT + ROW_SPACING) + ROW_HEIGHT
+        : 0
 
     /**
      * Render the actual heatmap data for each gene.
@@ -754,9 +766,6 @@ export const HeatMapViewerLoader = async (
    * The full EFPGroup object is stored on each point so getColor can use
    * group.min, group.max, and group.std for accurate color calculation.
    */
-  console.log('Plant EFP Data:', plant)
-  console.log('Experiment EFP Data:', experiment)
-  console.log('Cell EFP Data:', cell)
   return {
     geneData: {
       gene: geneId,
